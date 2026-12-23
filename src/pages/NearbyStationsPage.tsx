@@ -31,6 +31,98 @@ type SearchCategory = 'police' | 'cyber';
 
 const BELAGAVI_LOCATION: Coordinates = { lat: 15.8497, lon: 74.4977 };
 
+interface OverpassElement {
+  type: string;
+  id: number;
+  lat?: number;
+  lon?: number;
+  center?: Coordinates;
+  tags?: Record<string, string>;
+}
+
+const haversineDistanceKm = (from: Coordinates, to: Coordinates) => {
+  const radians = (degrees: number) => degrees * Math.PI / 180;
+  const latDelta = radians(to.lat - from.lat);
+  const lonDelta = radians(to.lon - from.lon);
+  const a =
+    Math.sin(latDelta / 2) ** 2 +
+    Math.cos(radians(from.lat)) * Math.cos(radians(to.lat)) * Math.sin(lonDelta / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
+const fetchStaticNearbyStations = async (
+  category: SearchCategory,
+  center: Coordinates,
+  signal: AbortSignal,
+) => {
+  const radius = 15000;
+  const selector = category === 'police'
+    ? `nwr(around:${radius},${center.lat},${center.lon})["amenity"="police"];`
+    : `nwr(around:${radius},${center.lat},${center.lon})["name"~"cyber ?crime|cybercrime|cyber police",i];nwr(around:${radius},${center.lat},${center.lon})["office"~"cyber",i];`;
+  const overpassResponse = await fetch('https://overpass-api.de/api/interpreter', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+    },
+    body: new URLSearchParams({
+      data: `[out:json][timeout:20];(${selector});out center tags;`,
+    }),
+    signal,
+  });
+  if (!overpassResponse.ok) {
+    throw new Error('Station listings are temporarily unavailable. Please try again.');
+  }
+
+  const overpassData = await overpassResponse.json() as { elements?: OverpassElement[] };
+  let stations = (overpassData.elements || []).map((element): PoliceStation | null => {
+    const coordinates = element.center || (
+      element.lat !== undefined && element.lon !== undefined
+        ? { lat: element.lat, lon: element.lon }
+        : null
+    );
+    if (!coordinates) return null;
+
+    const tags = element.tags || {};
+    const name = tags.name || tags['name:en'];
+    if (!name) return null;
+    const address = tags['addr:full'] || [
+      [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' '),
+      tags['addr:city'] || tags['addr:town'] || tags['addr:suburb'],
+    ].filter(Boolean).join(', ');
+
+    return {
+      id: `${element.type}-${element.id}`,
+      name,
+      lat: coordinates.lat,
+      lon: coordinates.lon,
+      address: address || undefined,
+      phone: tags['contact:phone'] || tags.phone,
+      openHours: tags.opening_hours,
+      isCyberCell: /cyber/i.test(`${name} ${tags.office || ''} ${tags.operator || ''}`),
+      distanceKm: haversineDistanceKm(center, coordinates),
+    };
+  }).filter((station): station is PoliceStation => station !== null)
+    .filter((station, index, all) => all.findIndex((item) => item.id === station.id) === index)
+    .sort((first, second) => first.distanceKm - second.distanceKm);
+
+  if (category === 'cyber') {
+    const fallbackCyberUnit: PoliceStation = {
+      id: `cyber-fallback-${center.lat.toFixed(3)}-${center.lon.toFixed(3)}`,
+      name: 'Cyber Crime Police Station (CEN) - District Police',
+      lat: center.lat,
+      lon: center.lon,
+      address: 'District police/CEN unit - exact address not verified',
+      phone: '1930',
+      openHours: '1930 cyber-fraud helpline: 24/7; local station hours not verified',
+      isCyberCell: true,
+      distanceKm: 0,
+    };
+    stations = [fallbackCyberUnit, ...stations.filter((station) => /cyber/i.test(station.name))];
+  }
+
+  return stations;
+};
+
 export const NearbyStationsPage: React.FC<Props> = ({ language = 'en' }) => {
   const isHindi = language === 'hi';
   const isKannada = language === 'kn';
@@ -99,24 +191,45 @@ export const NearbyStationsPage: React.FC<Props> = ({ language = 'en' }) => {
     setIsLoadingStations(true);
     setStationsError(null);
     setStations([]);
-    fetch(`/api/nearby-stations?${params}`, { signal: controller.signal })
-      .then(async (response) => {
-        const result = await response.json() as NearbyStationsResponse;
-        if (!response.ok) {
-          throw new Error(result.error || 'Station listings are temporarily unavailable.');
+
+    const loadStations = async () => {
+      try {
+        if (window.location.hostname.endsWith('github.io')) {
+          let center = location;
+          if (!isLiveLocation) {
+            const geocodeUrl = new URL('https://nominatim.openstreetmap.org/search');
+            geocodeUrl.searchParams.set('q', searchedCity);
+            geocodeUrl.searchParams.set('format', 'jsonv2');
+            geocodeUrl.searchParams.set('limit', '1');
+            const geocodeResponse = await fetch(geocodeUrl, {
+              signal: controller.signal,
+            });
+            if (!geocodeResponse.ok) throw new Error('Could not find that city right now. Please try again.');
+            const results = await geocodeResponse.json() as Array<{ lat: string; lon: string }>;
+            const lat = Number(results[0]?.lat);
+            const lon = Number(results[0]?.lon);
+            if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error('That city or location could not be found.');
+            center = { lat, lon };
+          }
+          setStations(await fetchStaticNearbyStations(searchCategory, center, controller.signal));
+        } else {
+          const response = await fetch(`/api/nearby-stations?${params}`, { signal: controller.signal });
+          const result = await response.json() as NearbyStationsResponse;
+          if (!response.ok) throw new Error(result.error || 'Station listings are temporarily unavailable.');
+          setStations(result.stations);
         }
-        setStations(result.stations);
-      })
-      .catch((error: unknown) => {
+      } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') return;
         setStationsError(error instanceof Error
           ? error.message
           : 'Station listings are temporarily unavailable. Please try again.');
         setStations([]);
-      })
-      .finally(() => {
+      } finally {
         if (!controller.signal.aborted) setIsLoadingStations(false);
-      });
+      }
+    };
+
+    void loadStations();
 
     return () => controller.abort();
   }, [isLiveLocation, location.lat, location.lon, searchCategory, searchedCity]);
