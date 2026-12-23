@@ -59,17 +59,32 @@ const fetchStaticNearbyStations = async (
   const selector = category === 'police'
     ? `nwr(around:${radius},${center.lat},${center.lon})["amenity"="police"];`
     : `nwr(around:${radius},${center.lat},${center.lon})["name"~"cyber ?crime|cybercrime|cyber police",i];nwr(around:${radius},${center.lat},${center.lon})["office"~"cyber",i];`;
-  const overpassResponse = await fetch('https://overpass-api.de/api/interpreter', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-    },
-    body: new URLSearchParams({
-      data: `[out:json][timeout:20];(${selector});out center tags;`,
-    }),
-    signal,
-  });
-  if (!overpassResponse.ok) {
+  const overpassEndpoints = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+  ];
+  let overpassResponse: Response | undefined;
+  let overpassError: unknown;
+  for (const endpoint of overpassEndpoints) {
+    try {
+      overpassResponse = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        },
+        body: new URLSearchParams({
+          data: `[out:json][timeout:20];(${selector});out center tags;`,
+        }),
+        signal,
+      });
+      if (overpassResponse.ok) break;
+      overpassError = new Error(`Overpass returned ${overpassResponse.status}`);
+    } catch (error) {
+      overpassError = error;
+    }
+  }
+  if (!overpassResponse?.ok) {
+    if (overpassError instanceof Error) throw overpassError;
     throw new Error('Station listings are temporarily unavailable. Please try again.');
   }
 
@@ -197,10 +212,15 @@ export const NearbyStationsPage: React.FC<Props> = ({ language = 'en' }) => {
         if (window.location.hostname.endsWith('github.io')) {
           let center = location;
           if (!isLiveLocation) {
+            const normalizedCity = searchedCity.trim().toLocaleLowerCase();
+            if (/^(belagavi|belgaum)(,|\s|$)/.test(normalizedCity)) {
+              center = BELAGAVI_LOCATION;
+            } else {
             const geocodeUrl = new URL('https://nominatim.openstreetmap.org/search');
-            geocodeUrl.searchParams.set('q', searchedCity);
+            geocodeUrl.searchParams.set('q', `${searchedCity}, India`);
             geocodeUrl.searchParams.set('format', 'jsonv2');
             geocodeUrl.searchParams.set('limit', '1');
+            geocodeUrl.searchParams.set('countrycodes', 'in');
             const geocodeResponse = await fetch(geocodeUrl, {
               signal: controller.signal,
             });
@@ -210,6 +230,7 @@ export const NearbyStationsPage: React.FC<Props> = ({ language = 'en' }) => {
             const lon = Number(results[0]?.lon);
             if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error('That city or location could not be found.');
             center = { lat, lon };
+            }
           }
           setStations(await fetchStaticNearbyStations(searchCategory, center, controller.signal));
         } else {
