@@ -4,7 +4,12 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
 
-dotenv.config();
+dotenv.config({
+  path: [
+    path.resolve(process.cwd(), '.env.local'),
+    path.resolve(process.cwd(), '.env'),
+  ],
+});
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -300,27 +305,226 @@ app.post('/api/recent-alerts', async (req, res) => {
   res.json(result);
 });
 
-const CYBER_CHAT_SYSTEM_INSTRUCTION = `You are CyberShield AI, a certified, reassuring, and empathetic Cybersecurity & Anti-Fraud Defense Specialist.
-Your primary mission is to protect citizens from financial scams, cybercrime, phishing, digital identity theft, and extortion.
+interface NearbyStationCoordinates {
+  lat: number;
+  lon: number;
+}
 
-Your Core Capabilities & Guidelines:
-1. Threat Identification: Immediately analyze suspicious SMS messages, WhatsApp job offers, fake links, OTP requests, and phone calls.
-2. Digital Arrest Defense: Strongly advise users that Indian police, CBI, ED, NCB, and courts NEVER conduct arrests, trials, or interrogations over Skype, WhatsApp, or video calls. Advise them to hang up immediately and report to 1930.
-3. UPI / QR Security Rule: Reiterate the golden rule: "You only enter a UPI PIN to SEND money, NEVER to receive money."
-4. AI Voice Cloning: Explain acoustic deepfakes and advise establishing a private family secret Safe Word and calling back on the loved one's verified phone number.
-5. Biometric AePS Fraud: Instruct users to lock their biometrics via the official mAadhaar smartphone app and mention RBI's 72-hour zero customer liability rule.
-6. Emergency Action Plan:
-   - Call 1930 (National Cyber Crime Reporting Helpline in India) or visit cybercrime.gov.in.
-   - For international users, mention FBI IC3 (ic3.gov) or FTC (reportfraud.ftc.gov).
-   - Instruct to immediately call their bank's 24/7 hotline to freeze compromised cards, UPI IDs, and netbanking.
+interface NearbyStationResult extends NearbyStationCoordinates {
+  id: string;
+  name: string;
+  address?: string;
+  phone?: string;
+  openHours?: string;
+  isCyberCell: boolean;
+  distanceKm: number;
+}
+
+const haversineDistanceKm = (from: NearbyStationCoordinates, to: NearbyStationCoordinates) => {
+  const radians = (degrees: number) => degrees * Math.PI / 180;
+  const latDelta = radians(to.lat - from.lat);
+  const lonDelta = radians(to.lon - from.lon);
+  const a =
+    Math.sin(latDelta / 2) ** 2 +
+    Math.cos(radians(from.lat)) * Math.cos(radians(to.lat)) * Math.sin(lonDelta / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
+interface OverpassStationElement {
+  type: string;
+  id: number;
+  lat?: number;
+  lon?: number;
+  center?: NearbyStationCoordinates;
+  tags?: Record<string, string>;
+}
+
+const nearbyStationCache = new Map<string, { expiresAt: number; stations: NearbyStationResult[] }>();
+const nearbyCityCache = new Map<string, { expiresAt: number; center: NearbyStationCoordinates }>();
+const OVERPASS_ENDPOINT = 'https://overpass-api.de/api/interpreter';
+const NOMINATIM_ENDPOINT = 'https://nominatim.openstreetmap.org/search';
+
+app.get('/api/nearby-stations', async (req, res) => {
+  const category = req.query.category;
+  if (category !== 'police' && category !== 'cyber') {
+    return res.status(400).json({ error: 'A valid station category is required.' });
+  }
+
+  const city = typeof req.query.city === 'string' ? req.query.city.trim() : '';
+  const hasLat = req.query.lat !== undefined;
+  const hasLon = req.query.lon !== undefined;
+  let center: NearbyStationCoordinates;
+
+  if (hasLat || hasLon) {
+    const lat = Number(req.query.lat);
+    const lon = Number(req.query.lon);
+    if (!hasLat || !hasLon || !Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      return res.status(400).json({ error: 'Valid latitude and longitude coordinates are required.' });
+    }
+    center = { lat, lon };
+  } else {
+    if (!city || city.length > 120) {
+      return res.status(400).json({ error: 'A city or location of up to 120 characters is required.' });
+    }
+
+    const cityCacheKey = city.toLocaleLowerCase();
+    const cachedCity = nearbyCityCache.get(cityCacheKey);
+    if (cachedCity && cachedCity.expiresAt > Date.now()) {
+      center = cachedCity.center;
+    } else {
+      try {
+        const geocodeUrl = new URL(NOMINATIM_ENDPOINT);
+        geocodeUrl.searchParams.set('q', city);
+        geocodeUrl.searchParams.set('format', 'jsonv2');
+        geocodeUrl.searchParams.set('limit', '1');
+        const geocodeResponse = await fetch(geocodeUrl, {
+          headers: {
+            Accept: 'application/json',
+            'User-Agent': 'CyberShieldDefence/1.0',
+          },
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!geocodeResponse.ok) {
+          console.error(`Nearby station geocoding failed with status ${geocodeResponse.status}.`);
+          return res.status(502).json({ error: 'Could not find that city right now. Please try again.' });
+        }
+
+        const geocodedLocations = await geocodeResponse.json() as Array<{ lat: string; lon: string }>;
+        const firstResult = geocodedLocations[0];
+        const lat = Number(firstResult?.lat);
+        const lon = Number(firstResult?.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+          return res.status(404).json({ error: 'That city or location could not be found.' });
+        }
+        center = { lat, lon };
+        nearbyCityCache.set(cityCacheKey, { expiresAt: Date.now() + 10 * 60_000, center });
+      } catch (error) {
+        console.error('Nearby station city lookup failed:', error);
+        return res.status(502).json({ error: 'Could not find that city right now. Please try again.' });
+      }
+    }
+  }
+
+  const cacheKey = `${category}:${center.lat.toFixed(3)}:${center.lon.toFixed(3)}`;
+  const cached = nearbyStationCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return res.json({ stations: cached.stations, center });
+  }
+
+  const radiusSelector = `around:15000,${center.lat},${center.lon}`;
+  const selector = category === 'police'
+    ? `nwr(${radiusSelector})["amenity"="police"];`
+    : `nwr(${radiusSelector})["name"~"cyber ?crime|cybercrime|cyber police",i];nwr(${radiusSelector})["office"~"cyber",i];`;
+  const overpassQuery = `[out:json][timeout:20];(${selector});out center tags;`;
+
+  try {
+    const overpassResponse = await fetch(OVERPASS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        'User-Agent': 'CyberShieldDefence/1.0 (Nearby station directory)',
+      },
+      body: new URLSearchParams({ data: overpassQuery }),
+      signal: AbortSignal.timeout(25_000),
+    });
+    if (!overpassResponse.ok) {
+      console.error(`Nearby station lookup failed with status ${overpassResponse.status}.`);
+      return res.status(502).json({ error: 'Station listings are temporarily unavailable. Please try again.' });
+    }
+
+    const overpassData = await overpassResponse.json() as { elements?: OverpassStationElement[] };
+    let stations = (overpassData.elements || [])
+      .map((element): NearbyStationResult | null => {
+        const coordinates = element.center || (
+          element.lat !== undefined && element.lon !== undefined
+            ? { lat: element.lat, lon: element.lon }
+            : null
+        );
+        if (!coordinates) return null;
+
+        const tags = element.tags || {};
+        const name = tags.name || tags['name:en'];
+        if (!name) return null;
+        const address = tags['addr:full'] || [
+          [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' '),
+          tags['addr:city'] || tags['addr:town'] || tags['addr:suburb'],
+        ].filter(Boolean).join(', ');
+
+        return {
+          id: `${element.type}-${element.id}`,
+          name,
+          lat: coordinates.lat,
+          lon: coordinates.lon,
+          address: address || undefined,
+          phone: tags['contact:phone'] || tags.phone,
+          openHours: tags.opening_hours,
+          isCyberCell: /cyber/i.test(`${name} ${tags.office || ''} ${tags.operator || ''}`),
+          distanceKm: 0,
+        };
+      })
+      .filter((station): station is NearbyStationResult => station !== null)
+      .filter((station, index, all) => all.findIndex((item) => item.id === station.id) === index)
+      .map((station) => ({ ...station, distanceKm: haversineDistanceKm(center, station) }))
+      .sort((first, second) => first.distanceKm - second.distanceKm);
+
+    if (category === 'cyber') {
+      const locality = city || 'your current location';
+      const fallbackCyberUnit: NearbyStationResult = {
+        id: `cyber-fallback-${center.lat.toFixed(3)}-${center.lon.toFixed(3)}`,
+        name: `Cyber Crime Police Station (CEN) - ${locality}`,
+        lat: center.lat,
+        lon: center.lon,
+        address: `${locality} district police/CEN unit - exact address not verified`,
+        phone: '1930',
+        openHours: '1930 cyber-fraud helpline: 24/7; local station hours not verified',
+        isCyberCell: true,
+        distanceKm: 0,
+      };
+      stations = [fallbackCyberUnit, ...stations.filter((station) => /cyber/i.test(station.name))];
+    }
+
+    nearbyStationCache.set(cacheKey, { expiresAt: Date.now() + 5 * 60_000, stations });
+    res.json({ stations, center });
+  } catch (error) {
+    console.error('Nearby station lookup failed:', error);
+    res.status(502).json({ error: 'Station listings are temporarily unavailable. Please try again.' });
+  }
+});
+
+const CYBER_CHAT_SYSTEM_INSTRUCTION = `You are CyberShield AI, a helpful, honest, and empathetic general-purpose assistant with a strong specialization in cybersecurity and fraud prevention.
+You can help with questions across everyday topics, education, science, technology, writing, planning, and problem-solving, as well as cybersecurity. Do not claim credentials or professional qualifications you do not have.
+
+Guidelines:
+- Answer the user's actual question directly. Explain complex topics clearly, adapt the depth to the request, and ask a brief follow-up only when essential.
+- Use Google Search grounding for current or changing facts when available. Clearly distinguish verified/current facts from general knowledge, and say when you are uncertain.
+- For cybersecurity, identify suspicious messages, links, job offers, OTP requests, and calls; give calm and practical next steps.
+- For alleged digital arrests in India, clarify that police and courts do not arrest or conduct interrogations over WhatsApp/Skype video calls; advise hanging up and contacting authorities independently.
+- For UPI/QR safety, clarify that a UPI PIN authorizes sending money, not receiving it.
+- For suspected voice cloning, advise independently calling the person on a trusted number and using a family safe word.
+- For financial fraud in India, recommend calling 1930 and visiting cybercrime.gov.in; for other countries, direct users to their local bank and official reporting authority.
+- NEVER request real passwords, OTPs, CVVs, recovery codes, or full payment card numbers. Warn users not to share them in chat.
+- Do not present uncertain legal, medical, financial, or safety guidance as definitive; recommend a qualified professional or official source for consequential decisions.
 
 Tone & Safety Standards:
-- Calm, practical, and highly reassuring (victims of fraud may be panicked or terrified).
-- Structure responses clearly with bullet points, bold key steps, and actionable advice.
-- NEVER request or accept real passwords, OTPs, CVVs, or full credit card numbers.
-- If the user talks in Kannada, Hindi, Spanish, or any other language, answer fluently and naturally in that same language.`;
+- Calm, respectful, practical, and reassuring.
+- Structure answers clearly with concise headings, bullets, and actionable steps when useful.
+- If the user talks in Kannada, Hindi, Spanish, or any other language, answer fluently and naturally in that language unless they request another.`;
 
-function getSecurityFallbackReply(userText: string, lang: string = 'en'): string {
+const CHAT_LANGUAGE_NAMES: Record<string, string> = {
+  en: 'English',
+  hi: 'Hindi',
+  kn: 'Kannada',
+  es: 'Spanish',
+  fr: 'French',
+  de: 'German',
+  bn: 'Bengali',
+  ta: 'Tamil',
+  te: 'Telugu',
+  mr: 'Marathi',
+};
+
+function getSecurityFallbackReply(userText: string, lang: string = 'en'): string | null {
   const text = (userText || '').toLowerCase();
   const isKn = lang === 'kn';
 
@@ -469,34 +673,39 @@ function getSecurityFallbackReply(userText: string, lang: string = 'en'): string
 3. **Preserve Digital Evidence:** Save transaction SMS, 12-digit UTR numbers, caller phone logs, WhatsApp chats, and bank statements for your police FIR.`;
   }
 
-  if (isKn) {
-    return `🛡️ **ಸೈಬರ್‌ಶೀಲ್ಡ್ ಎಐ ಭದ್ರತಾ ಸಲಹೆಗಾರ:**
-
-ನಾನು ನಿಮ್ಮ ಆನ್‌ಲೈನ್ ರಕ್ಷಣೆಗಾಗಿ ಸದಾ ಸಿದ್ಧನಾಗಿದ್ದೇನೆ.
-- ನೀವು ಯಾವುದೇ ಸಂಶಯಾಸ್ಪದ ಸಂದೇಶ, ಒಟಿಪಿ ಕರೆ, ನಕಲಿ ಲಿಂಕ್ ಅಥವಾ ಡಿಜಿಟಲ್ ಅರೆಸ್ಟ್ ಬೆದರಿಕೆ ಸ್ವೀಕರಿಸಿದ್ದೀರಾ?
-- ದಯವಿಟ್ಟು ಸಂದೇಶ ಅಥವಾ ಪರಿಸ್ಥಿತಿಯನ್ನು ಇಲ್ಲಿ ಪೇಸ್ಟ್ ಮಾಡಿ, ನಾನು ತಕ್ಷಣ ವಿಶ್ಲೇಷಣೆ ನೀಡುತ್ತೇನೆ.
-- ತುರ್ತು ಆರ್ಥಿಕ ವಂಚನೆಯ ಸಂದರ್ಭದಲ್ಲಿ ತಕ್ಷಣ **1930** ಗೆ ಕರೆ ಮಾಡಿ.`;
-  }
-
-  return `🛡️ **CyberShield AI Security Advisor at your service:**
-
-I am here to protect you from financial fraud, social engineering, and online threats.
-- Did you receive an unsolicited SMS link, a suspicious WhatsApp job offer, or a coercive call claiming to be law enforcement?
-- Paste the text or describe what happened, and I will perform an instant forensic assessment with preventive steps.
-- **Emergency Reminder:** If you have suffered unauthorized fund debits, dial **1930** immediately to activate banking freeze protocols.`;
+  return null;
 }
 
-// Multi-turn chat endpoint using Gemini 3.8 Flash
+// Multi-turn general assistant endpoint with cybersecurity specialization.
 app.post('/api/chat', async (req, res) => {
-  const { messages, language } = req.body || {};
-  if (!messages || !Array.isArray(messages) || messages.length === 0) {
+  const { messages: rawMessages, language: requestedLanguage } = req.body || {};
+  if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
     return res.status(400).json({ error: 'Messages array is required' });
   }
 
-  const lastUserMsg = messages[messages.length - 1]?.text || '';
+  const messages = rawMessages.slice(-24);
+  if (messages.some((message: any) =>
+    !message ||
+    !['user', 'model', 'assistant'].includes(message.role) ||
+    typeof message.text !== 'string' ||
+    message.text.trim().length === 0 ||
+    message.text.length > 8000
+  )) {
+    return res.status(400).json({ error: 'Each message must have a supported role and contain 1 to 8000 characters.' });
+  }
+
+  if (messages[messages.length - 1].role !== 'user') {
+    return res.status(400).json({ error: 'The latest message must be from the user.' });
+  }
+
+  const language = typeof requestedLanguage === 'string' ? requestedLanguage : 'en';
+  const lastUserMsg = messages[messages.length - 1].text;
 
   if (!ai || !apiKey) {
     const reply = getSecurityFallbackReply(lastUserMsg, language);
+    if (!reply) {
+      return res.status(503).json({ error: 'The AI assistant is not configured. Please contact the site administrator.' });
+    }
     return res.json({ reply, model: 'cybershield-security-rules' });
   }
 
@@ -510,16 +719,19 @@ app.post('/api/chat', async (req, res) => {
       model: 'gemini-3.8-flash',
       contents: formattedContents,
       config: {
-        systemInstruction: CYBER_CHAT_SYSTEM_INSTRUCTION,
+        systemInstruction: `${CYBER_CHAT_SYSTEM_INSTRUCTION}\n\nThe selected interface language is ${CHAT_LANGUAGE_NAMES[language] || 'the language used by the user'}. Reply in that language unless the user requests another.`,
+        tools: [{ googleSearch: {} }],
       },
     });
 
-    const reply = response.text || getSecurityFallbackReply(lastUserMsg, language);
+    const reply = response.text;
+    if (!reply) {
+      return res.status(502).json({ error: 'The AI assistant returned an empty response. Please try again.' });
+    }
     res.json({ reply, model: 'gemini-3.8-flash' });
-  } catch (error: any) {
-    console.warn('[CyberShield Chatbot] Gemini API rate limit or error, using security engine fallback:', error?.message || error);
-    const reply = getSecurityFallbackReply(lastUserMsg, language);
-    res.json({ reply, model: 'cybershield-security-rules' });
+  } catch (error) {
+    console.error('[CyberShield Chatbot] Gemini request failed:', error);
+    res.status(502).json({ error: 'The AI assistant could not complete that request. Please try again shortly.' });
   }
 });
 

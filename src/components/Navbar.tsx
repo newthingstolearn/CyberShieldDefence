@@ -8,18 +8,14 @@ import {
   HeartHandshake, 
   GraduationCap, 
   PhoneCall, 
-  Moon, 
-  Sun, 
-  Globe, 
   Menu, 
   X, 
   PhoneForwarded,
   Bot,
-  ChevronDown,
-  Check
+  MapPinned,
 } from 'lucide-react';
 import { ActivePage, LanguageCode } from '../types';
-import { LANGUAGE_OPTIONS, TRANSLATIONS } from '../data/translations';
+import { TRANSLATIONS } from '../data/translations';
 import { LanguageDropdown } from './LanguageDropdown';
 
 interface Props {
@@ -27,8 +23,6 @@ interface Props {
   onNavigate: (page: ActivePage) => void;
   language: LanguageCode;
   onLanguageChange: (lang: LanguageCode) => void;
-  isDark: boolean;
-  onToggleTheme: () => void;
   onOpenSOS: () => void;
 }
 
@@ -37,14 +31,11 @@ export const Navbar: React.FC<Props> = ({
   onNavigate,
   language,
   onLanguageChange,
-  isDark,
-  onToggleTheme,
   onOpenSOS,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
 
   const t = TRANSLATIONS[language] || TRANSLATIONS.en;
-  const currentLangOption = LANGUAGE_OPTIONS.find(o => o.code === language) || LANGUAGE_OPTIONS[0];
 
   // Clean concise labels for desktop navigation to prevent wrapping and overflow
   const getNavLabel = (id: ActivePage): string => {
@@ -58,6 +49,7 @@ export const Navbar: React.FC<Props> = ({
         case 'senior': return 'ಹಿರಿಯರು';
         case 'student': return 'ವಿದ್ಯಾರ್ಥಿ';
         case 'helplines': return 'ಸಹಾಯವಾಣಿ';
+        case 'stations': return 'ಹತ್ತಿರದ ಠಾಣೆಗಳು';
         case 'chatbot': return 'ಎಐ ಸಲಹೆಗಾರ';
         default: return '';
       }
@@ -72,6 +64,7 @@ export const Navbar: React.FC<Props> = ({
         case 'senior': return 'वरिष्ठ';
         case 'student': return 'छात्र';
         case 'helplines': return 'हेल्पलाइन';
+        case 'stations': return 'नज़दीकी पुलिस';
         case 'chatbot': return 'एआई सलाहकार';
         default: return '';
       }
@@ -86,6 +79,7 @@ export const Navbar: React.FC<Props> = ({
         case 'senior': return 'Adultos';
         case 'student': return 'Jóvenes';
         case 'helplines': return 'Ayuda';
+        case 'stations': return 'Policía cercana';
         case 'chatbot': return 'IA Asesor';
         default: return '';
       }
@@ -100,6 +94,7 @@ export const Navbar: React.FC<Props> = ({
         case 'senior': return 'Seniors';
         case 'student': return 'Jeunes';
         case 'helplines': return 'Numéros';
+        case 'stations': return 'Police proche';
         case 'chatbot': return 'IA Conseil';
         default: return '';
       }
@@ -114,6 +109,7 @@ export const Navbar: React.FC<Props> = ({
         case 'senior': return 'Senioren';
         case 'student': return 'Jugend';
         case 'helplines': return 'Hilfe';
+        case 'stations': return 'Polizei in der Nähe';
         case 'chatbot': return 'KI-Berater';
         default: return '';
       }
@@ -128,6 +124,7 @@ export const Navbar: React.FC<Props> = ({
         case 'senior': return 'প্রবীণ';
         case 'student': return 'শিক্ষার্থী';
         case 'helplines': return 'হেল্পলাইন';
+        case 'stations': return 'কাছের পুলিশ';
         case 'chatbot': return 'এআই পরামর্শক';
         default: return '';
       }
@@ -142,6 +139,7 @@ export const Navbar: React.FC<Props> = ({
         case 'senior': return 'முதியோர்';
         case 'student': return 'மாணவர்';
         case 'helplines': return 'உதவி';
+        case 'stations': return 'அருகிலுள்ள காவல்';
         case 'chatbot': return 'AI ஆலோசகர்';
         default: return '';
       }
@@ -156,6 +154,7 @@ export const Navbar: React.FC<Props> = ({
         case 'senior': return 'వృద్ధులు';
         case 'student': return 'విద్యార్థి';
         case 'helplines': return 'నంబర్లు';
+        case 'stations': return 'సమీప పోలీస్';
         case 'chatbot': return 'AI సలహాదారు';
         default: return '';
       }
@@ -170,6 +169,7 @@ export const Navbar: React.FC<Props> = ({
         case 'senior': return 'ज्येष्ठ';
         case 'student': return 'विद्यार्थी';
         case 'helplines': return 'हेल्पलाइन';
+        case 'stations': return 'जवळचे पोलीस';
         case 'chatbot': return 'एआय सल्लागार';
         default: return '';
       }
@@ -183,6 +183,7 @@ export const Navbar: React.FC<Props> = ({
       case 'senior': return 'Seniors';
       case 'student': return 'Students';
       case 'helplines': return 'Helplines';
+      case 'stations': return 'Nearby Police';
       case 'chatbot': return 'AI Advisor';
       default: return '';
     }
@@ -197,6 +198,7 @@ export const Navbar: React.FC<Props> = ({
     { id: 'senior' as ActivePage, label: getNavLabel('senior'), fullTitle: t.navSenior, icon: <HeartHandshake className="w-3.5 h-3.5 shrink-0" />, badge: 'Accessible', badgeColor: 'bg-purple-500/20 text-purple-300' },
     { id: 'student' as ActivePage, label: getNavLabel('student'), fullTitle: t.navStudent, icon: <GraduationCap className="w-3.5 h-3.5 shrink-0" />, badge: 'Youth', badgeColor: 'bg-cyan-500/20 text-cyan-300' },
     { id: 'helplines' as ActivePage, label: getNavLabel('helplines'), fullTitle: t.navHelpline, icon: <PhoneCall className="w-3.5 h-3.5 shrink-0" /> },
+    { id: 'stations' as ActivePage, label: getNavLabel('stations'), fullTitle: getNavLabel('stations'), icon: <MapPinned className="w-3.5 h-3.5 shrink-0" /> },
     { id: 'chatbot' as ActivePage, label: getNavLabel('chatbot'), fullTitle: t.navChatbot || 'AI Advisor', icon: <Bot className="w-3.5 h-3.5 shrink-0 text-cyan-500" />, badge: 'AI', badgeColor: 'bg-cyan-500/20 text-cyan-400' },
   ];
 
@@ -233,7 +235,7 @@ export const Navbar: React.FC<Props> = ({
           </div>
 
           {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1" aria-label="Main Navigation">
+          <nav className="hidden 2xl:flex items-center gap-0.5" aria-label="Main Navigation">
             {navItems.map((item) => {
               const isActive = activePage === item.id;
               return (
@@ -267,7 +269,11 @@ export const Navbar: React.FC<Props> = ({
               aria-label="Report an issue or cyber fraud"
             >
               <PhoneForwarded className="w-3.5 h-3.5 shrink-0" />
-              <span>Report an issue</span>
+              <span className="hidden sm:inline">{language === 'kn'
+                ? 'ಸಮಸ್ಯೆ ವರದಿ ಮಾಡಿ'
+                : language === 'hi'
+                  ? 'समस्या रिपोर्ट करें'
+                  : 'Report an issue'}</span>
             </button>
 
             {/* Language Selector Dropdown (Fixed & fully accessible) */}
@@ -277,20 +283,10 @@ export const Navbar: React.FC<Props> = ({
               variant="nav"
             />
 
-            {/* Dark / Light Mode Toggle */}
-            <button
-              onClick={onToggleTheme}
-              className="p-1.5 sm:p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors shrink-0 cursor-pointer"
-              title={isDark ? t.lightMode : t.darkMode}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            >
-              {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-slate-700" />}
-            </button>
-
             {/* Mobile Hamburger Menu Toggle */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-1.5 sm:p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors shrink-0 cursor-pointer"
+              className="2xl:hidden p-1.5 sm:p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors shrink-0 cursor-pointer"
               aria-label="Toggle navigation menu"
               aria-expanded={mobileMenuOpen}
             >
@@ -302,7 +298,7 @@ export const Navbar: React.FC<Props> = ({
 
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 pt-2 pb-6 space-y-4">
+        <div className="2xl:hidden bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 pt-2 pb-6 space-y-4">
           {/* Navigation Links */}
           <div className="space-y-1">
             {navItems.map((item) => {
@@ -333,45 +329,6 @@ export const Navbar: React.FC<Props> = ({
             })}
           </div>
 
-          {/* Mobile Language Selector Grid */}
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              <span className="flex items-center gap-1.5">
-                <Globe className="w-3.5 h-3.5 text-[#5E17EB] dark:text-[#8D65EC]" />
-                <span>{language === 'kn' ? 'ಭಾಷೆ ಬದಲಾಯಿಸಿ' : 'Change Language'}</span>
-              </span>
-              <span className="text-[10px] text-[#5E17EB] dark:text-[#C4B5FD] font-extrabold uppercase">
-                {currentLangOption.label}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto">
-              {LANGUAGE_OPTIONS.map((opt) => {
-                const isSelected = language === opt.code;
-                return (
-                  <button
-                    key={opt.code}
-                    onClick={() => {
-                      onLanguageChange(opt.code);
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`p-2 rounded-xl text-xs text-left border transition-all cursor-pointer flex items-center justify-between ${
-                      isSelected
-                        ? 'bg-[#5E17EB] text-white border-[#5E17EB] font-bold shadow-xs'
-                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-[#8D65EC]'
-                    }`}
-                  >
-                    <div>
-                      <div className="font-bold leading-tight">{opt.label}</div>
-                      <div className={`text-[10px] ${isSelected ? 'text-purple-100' : 'text-slate-400'}`}>
-                        {opt.nativeName}
-                      </div>
-                    </div>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-white shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </div>
       )}
     </header>

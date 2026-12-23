@@ -171,9 +171,9 @@ export const CyberChatbot: React.FC<Props> = ({
   const categoryPrompts = isKn ? CATEGORY_PROMPTS_KN : CATEGORY_PROMPTS_EN;
   const [selectedCategoryTab, setSelectedCategoryTab] = useState<string>(categoryPrompts[0].id);
 
-  const initialGreeting = isKn 
-    ? "ನಮಸ್ಕಾರ! ನಾನು ಸೈಬರ್‌ಶೀಲ್ಡ್ ಎಐ (CyberShield AI) - ನಿಮ್ಮ 24/7 ಸೈಬರ್ ಭದ್ರತಾ & ವಂಚನೆ ತಡೆ ರಕ್ಷಣಾ ತಜ್ಞ. ಯಾವುದೇ ಅನುಮಾನಾಸ್ಪದ ಸಂದೇಶ, ನಕಲಿ ಪೊಲೀಸ್ ವಿಡಿಯೋ ಕಾಲ್, ಯುಪಿಐ ವಂಚನೆ ಅಥವಾ ತುರ್ತು ಹಣ ಕಡಿತದ ಸನ್ನಿವೇಶದಲ್ಲಿ ನಿಮಗೆ ನೆರವಾಗಲು ನಾನು ಸಿದ್ಧನಾಗಿದ್ದೇನೆ. ನಿಮ್ಮ ಪರಿಸ್ಥಿತಿ ತಿಳಿಸಿ!"
-    : "Hello! I am CyberShield AI, your 24/7 Cybersecurity & Anti-Fraud Defense Specialist. Whether you received a coercive police video call, a suspicious APK link, an unknown UPI request, or suffered an unauthorized bank debit, I am here to analyze the threat and guide your immediate defense. How can I assist you today?";
+  const initialGreeting = isKn
+    ? "ನಮಸ್ಕಾರ! ನಾನು ಸೈಬರ್‌ಶೀಲ್ಡ್ ಎಐ. ಸಾಮಾನ್ಯ ಪ್ರಶ್ನೆಗಳು, ಕಲಿಕೆ, ಬರವಣಿಗೆ, ತಂತ್ರಜ್ಞಾನ ಮತ್ತು ಸೈಬರ್ ಭದ್ರತೆ ಸೇರಿದಂತೆ ಹಲವು ವಿಷಯಗಳಲ್ಲಿ ಸಹಾಯ ಮಾಡುತ್ತೇನೆ. ನಿಮಗೆ ಏನು ತಿಳಿಯಬೇಕು?"
+    : "Hi! I’m CyberShield AI. Ask me about almost anything—from learning, science, technology, writing, and everyday questions to cybersecurity and scam prevention. What would you like to know?";
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     try {
@@ -195,6 +195,7 @@ export const CyberChatbot: React.FC<Props> = ({
 
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
@@ -242,6 +243,7 @@ export const CyberChatbot: React.FC<Props> = ({
     const newMessages = [...messages, userMessage];
     setMessages(newMessages);
     setInput('');
+    setRequestError(null);
     setIsLoading(true);
 
     try {
@@ -254,37 +256,42 @@ export const CyberChatbot: React.FC<Props> = ({
         }),
       });
 
-      if (response.ok) {
-        const data = await response.json();
-        const aiMessage: ChatMessage = {
-          id: `ai-${Date.now()}`,
-          role: 'model',
-          text: data.reply || (isKn ? 'ನಾನು ನಿಮ್ಮ ಸೈಬರ್ ರಕ್ಷಣೆಗಾಗಿ ಸದಾ ಇಲ್ಲಿದ್ದೇನೆ.' : 'I am here to protect you from cyber fraud.'),
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        };
-        setMessages(prev => [...prev, aiMessage]);
-      } else {
-        throw new Error('Chat API response not ok');
+      const data: { reply?: unknown; error?: unknown } | null = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(
+          typeof data?.error === 'string'
+            ? data.error
+            : isKn
+              ? 'ಸಹಾಯಕವನ್ನು ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'
+              : 'The assistant could not be reached. Please try again.'
+        );
       }
-    } catch {
-      // Local graceful fallback reply
-      const fallbackText = isKn
-        ? "🚨 **ಸೈಬರ್ ಭದ್ರತಾ ರಕ್ಷಣಾ ಮಾರ್ಗದರ್ಶಿ:**\n\n1. **ಯಾವುದೇ ಒಟಿಪಿ ಅಥವಾ ಪಿನ್ ಹಂಚಿಕೊಳ್ಳಬೇಡಿ:** ನೈಜ ಬ್ಯಾಂಕ್ ಅಥವಾ ಪೊಲೀಸ್ ಅಧಿಕಾರಿಗಳು ಎಂದಿಗೂ ಒಟಿಪಿ, ಪಾಸ್‌ವರ್ಡ್ ಅಥವಾ ಯುಪಿಐ ಪಿನ್ ಕೇಳುವುದಿಲ್ಲ.\n2. **ಡಿಜಿಟಲ್ ಅರೆಸ್ಟ್ ಕರೆ ಬಂದಿದ್ದರೆ:** ತಕ್ಷಣ ಕಾಲ್ ಕಟ್ ಮಾಡಿ. ಭಾರತೀಯ ಕಾನೂನಿನಲ್ಲಿ ವಿಡಿಯೋ ಕಾಲ್ ಬಂಧನವಿಲ್ಲ.\n3. **ಹಣ ಕಳೆದುಹೋಗಿದ್ದರೆ:** ತಕ್ಷಣ **1930** ಗೆ ಕರೆ ಮಾಡಿ ಖಾತೆಗಳನ್ನು ಫ್ರೀಜ್ ಮಾಡಿಸಿ."
-        : "🚨 **CYBERSHIELD CRITICAL DEFENSE NOTICE:**\n\n1. **Never Disclose Credentials:** Bank officials, police, or judicial officers will NEVER ask for your OTP, netbanking passwords, or UPI PIN.\n2. **Digital Arrest Video Calls:** Hang up immediately. Indian law enforcement never places citizens under arrest via Skype or WhatsApp.\n3. **Unauthorized Deductions:** Dial **1930** immediately to activate banking network freeze protocols.";
-      
+      if (typeof data?.reply !== 'string' || !data.reply.trim()) {
+        throw new Error(isKn ? 'ಖಾಲಿ ಪ್ರತಿಕ್ರಿಯೆ ಬಂದಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.' : 'The assistant returned an empty response. Please try again.');
+      }
+
       const aiMessage: ChatMessage = {
-        id: `ai-err-${Date.now()}`,
+        id: `ai-${Date.now()}`,
         role: 'model',
-        text: fallbackText,
+        text: data.reply,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages(prev => [...prev, aiMessage]);
+    } catch (error) {
+      setMessages(prev => prev.filter(message => message.id !== userMessage.id));
+      setInput(query);
+      setRequestError(error instanceof Error
+        ? error.message
+        : isKn
+          ? 'ಸಹಾಯಕವನ್ನು ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'
+          : 'The assistant could not be reached. Please check your connection and try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleClearChat = () => {
+    setRequestError(null);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
       setSpeakingMsgId(null);
@@ -503,7 +510,7 @@ export const CyberChatbot: React.FC<Props> = ({
               </span>
             </div>
             <p className="text-[11px] text-slate-300 font-medium">
-              {isKn ? '24/7 ಸೈಬರ್ ಭದ್ರತಾ & ವಂಚನೆ ತಡೆ ಸಲಹೆಗಾರ' : '24/7 Cybersecurity & Anti-Fraud Specialist'}
+              {isKn ? 'ಸಾಮಾನ್ಯ ಸಹಾಯಕ · ಸೈಬರ್ ಭದ್ರತಾ ತಜ್ಞತೆ' : 'General assistant · cybersecurity specialist'}
             </p>
           </div>
         </div>
@@ -698,6 +705,12 @@ export const CyberChatbot: React.FC<Props> = ({
           );
         })}
 
+        {requestError && (
+          <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800">
+            {requestError}
+          </div>
+        )}
+
         {/* Typing indicator */}
         {isLoading && (
           <div className="flex items-start gap-2.5">
@@ -710,7 +723,7 @@ export const CyberChatbot: React.FC<Props> = ({
                 <span className="w-2 h-2 rounded-full bg-cyan-500 animate-bounce" style={{ animationDelay: '150ms' }} />
                 <span className="w-2 h-2 rounded-full bg-cyan-500 animate-bounce" style={{ animationDelay: '300ms' }} />
               </div>
-              <span>{isKn ? 'ಸೈಬರ್ ಭದ್ರತಾ ವಿಶ್ಲೇಷಣೆ ನಡೆಸಲಾಗುತ್ತಿದೆ...' : 'CyberShield AI is analyzing threat vectors...'}</span>
+              <span>{isKn ? 'ನಿಮ್ಮ ಪ್ರಶ್ನೆಗೆ ಉತ್ತರ ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ...' : 'Thinking through your question...'}</span>
             </div>
           </div>
         )}
@@ -723,9 +736,9 @@ export const CyberChatbot: React.FC<Props> = ({
         <div className="flex items-center justify-between text-[11px] font-bold text-[#6E6B7B] dark:text-slate-400 uppercase tracking-wider px-1">
           <div className="flex items-center gap-1">
             <Sparkles className="w-3 h-3 text-[#5E17EB]" />
-            <span>{isKn ? 'ಪ್ರಮುಖ ವಂಚನೆ ಪರಿಶೀಲನೆ:' : 'Quick Threat Verification:'}</span>
+            <span>{isKn ? 'ಸೈಬರ್ ಭದ್ರತಾ ಸಲಹೆಗಳು:' : 'Suggested cybersecurity prompts:'}</span>
           </div>
-          <span className="text-[10px] text-slate-400 font-normal">Click to test instant defense</span>
+          <span className="text-[10px] text-slate-400 font-normal">{isKn ? 'ಆಯ್ಕೆಮಾಡಿ ಕೇಳಿ' : 'Select a prompt'}</span>
         </div>
 
         {/* Category pill tabs */}
@@ -777,8 +790,8 @@ export const CyberChatbot: React.FC<Props> = ({
             disabled={isLoading}
             placeholder={
               isKn
-                ? "ಸಂದೇಶ, ಲಿಂಕ್, ಕರೆ ಅಥವಾ ವಂಚನೆಯ ಸನ್ನಿವೇಶ ಬರೆಯಿರಿ..."
-                : "Describe a suspicious call, paste an SMS link, or ask about scams..."
+                ? "ಯಾವುದೇ ಪ್ರಶ್ನೆ ಕೇಳಿ..."
+                : "Ask me anything..."
             }
             className="flex-1 px-4 py-3 rounded-2xl bg-white dark:bg-slate-800 text-[#1D1B28] dark:text-white placeholder-slate-400 border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-[#5E17EB] text-xs sm:text-sm disabled:opacity-50"
           />

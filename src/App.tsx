@@ -11,6 +11,7 @@ import { SecurityToolsPage } from './pages/SecurityToolsPage';
 import { SeniorCitizenModePage } from './pages/SeniorCitizenModePage';
 import { StudentModePage } from './pages/StudentModePage';
 import { HelplineDirectoryPage } from './pages/HelplineDirectoryPage';
+import { NearbyStationsPage } from './pages/NearbyStationsPage';
 import { CyberChatbot } from './components/CyberChatbot';
 import { ActivePage, LanguageCode, AccessibilitySettings } from './types';
 import { TRANSLATIONS } from './data/translations';
@@ -27,66 +28,48 @@ export default function App() {
     return 'en';
   });
 
-  const [isDark, setIsDark] = React.useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('cybershield_theme');
-      if (saved) return saved === 'dark';
-    } catch {}
-    return false;
-  });
-
   const [isSosOpen, setIsSosOpen] = React.useState<boolean>(false);
 
   const [accessibilitySettings, setAccessibilitySettings] = React.useState<AccessibilitySettings>(() => {
     try {
       const saved = localStorage.getItem('cybershield_a11y');
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          dyslexicFont: parsed?.dyslexicFont === true,
+          soundEnabled: parsed?.soundEnabled !== false,
+        };
+      }
     } catch {}
     return {
-      fontSize: 'normal',
-      highContrast: false,
       dyslexicFont: false,
       soundEnabled: true,
     };
   });
 
-  // Apply dark mode class to document & persist
+  // Keep the interface in its light theme and discard any saved theme preference.
   React.useEffect(() => {
-    if (isDark) {
-      document.documentElement.classList.add('dark');
-      try { localStorage.setItem('cybershield_theme', 'dark'); } catch {}
-    } else {
-      document.documentElement.classList.remove('dark');
-      try { localStorage.setItem('cybershield_theme', 'light'); } catch {}
-    }
-  }, [isDark]);
+    document.documentElement.classList.remove('dark');
+    try { localStorage.removeItem('cybershield_theme'); } catch {}
+  }, []);
+
+  // Keep browser and assistive technologies in sync with the selected language.
+  React.useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
 
   // Apply accessibility classes & persist
   React.useEffect(() => {
-    if (accessibilitySettings.highContrast) {
-      document.documentElement.classList.add('high-contrast-mode');
-    } else {
-      document.documentElement.classList.remove('high-contrast-mode');
-    }
-
     if (accessibilitySettings.dyslexicFont) {
       document.documentElement.classList.add('font-dyslexic');
     } else {
       document.documentElement.classList.remove('font-dyslexic');
     }
 
-    // Toggle Root Font Size scaling for A, A+, A++
-    document.documentElement.classList.remove('font-size-large', 'font-size-xlarge');
-    if (accessibilitySettings.fontSize === 'large') {
-      document.documentElement.classList.add('font-size-large');
-    } else if (accessibilitySettings.fontSize === 'xlarge') {
-      document.documentElement.classList.add('font-size-xlarge');
-    }
-
     try {
       localStorage.setItem('cybershield_a11y', JSON.stringify(accessibilitySettings));
     } catch {}
-  }, [accessibilitySettings.highContrast, accessibilitySettings.dyslexicFont, accessibilitySettings.fontSize]);
+  }, [accessibilitySettings.dyslexicFont]);
 
   const handleLanguageChange = (newLang: LanguageCode) => {
     setLanguage(newLang);
@@ -159,6 +142,11 @@ export default function App() {
             ? '1930, ಬ್ಯಾಂಕ್ ತುರ್ತು ಸಂಖ್ಯೆಗಳು ಮತ್ತು ರಾಷ್ಟ್ರೀಯ ಸೈಬರ್ ಕ್ರೈಮ್ ಪೋರ್ಟಲ್ ವಿವರಗಳು.'
             : 'National and international contacts including 1930, bank fraud hotlines, and cyber crime portals.'
         };
+      case 'stations':
+        return {
+          title: language === 'kn' ? 'ಹತ್ತಿರದ ಪೊಲೀಸ್ ಠಾಣೆಗಳು' : language === 'hi' ? 'नज़दीकी पुलिस स्टेशन' : 'Nearby Police Stations',
+          summary: 'Find nearby police stations and cybercrime desks, call listed numbers, and open driving directions.'
+        };
       case 'chatbot':
         return {
           title: t.navChatbot || 'CyberShield AI Advisor',
@@ -173,18 +161,9 @@ export default function App() {
 
   const pageInfo = getPageInfo();
 
-  // Font size multiplier class
-  const getFontSizeClass = () => {
-    switch (accessibilitySettings.fontSize) {
-      case 'large': return 'text-lg';
-      case 'xlarge': return 'text-xl';
-      default: return 'text-base';
-    }
-  };
-
   return (
     <div
-      className={`min-h-screen flex flex-col bg-[var(--color-bg-white)] dark:bg-[#0D0B14] text-[var(--color-heading-navy)] dark:text-slate-100 transition-colors overflow-x-hidden w-full max-w-full ${getFontSizeClass()}`}
+      className="min-h-screen flex flex-col bg-[var(--color-bg-white)] dark:bg-[#0D0B14] text-[var(--color-heading-navy)] dark:text-slate-100 transition-colors overflow-x-hidden w-full max-w-full text-base"
       style={{ backgroundColor: 'var(--color-bg-white)' }}
     >
       {/* Top Accessibility Bar */}
@@ -194,7 +173,6 @@ export default function App() {
         currentPageTitle={pageInfo.title}
         currentPageSummary={pageInfo.summary}
         language={language}
-        onLanguageChange={handleLanguageChange}
       />
 
       {/* Main Responsive Navbar */}
@@ -203,13 +181,11 @@ export default function App() {
         onNavigate={handleNavigate}
         language={language}
         onLanguageChange={handleLanguageChange}
-        isDark={isDark}
-        onToggleTheme={() => setIsDark(!isDark)}
         onOpenSOS={() => setIsSosOpen(true)}
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 overflow-x-hidden">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 overflow-x-hidden">
         {activePage === 'home' && (
           <HomePage 
             onNavigate={handleNavigate} 
@@ -231,6 +207,7 @@ export default function App() {
         )}
         {activePage === 'student' && <StudentModePage language={language} />}
         {activePage === 'helplines' && <HelplineDirectoryPage language={language} />}
+        {activePage === 'stations' && <NearbyStationsPage language={language} />}
         {activePage === 'chatbot' && (
           <div className="py-6 sm:py-8 space-y-4">
             <CyberChatbot 

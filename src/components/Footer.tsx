@@ -67,6 +67,11 @@ export const Footer: React.FC<Props> = ({ onNavigate, onOpenSOS }) => {
                   Student & Youth Safety Mode
                 </button>
               </li>
+              <li>
+                <button onClick={() => onNavigate('stations')} className="text-[#6E6B7B] dark:text-slate-400 hover:text-[#5E17EB] transition-colors font-semibold cursor-pointer">
+                  Nearby Police Stations
+                </button>
+              </li>
             </ul>
           </div>
 

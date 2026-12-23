@@ -7,6 +7,7 @@ export type ActivePage =
   | 'senior'
   | 'student'
   | 'helplines'
+  | 'stations'
   | 'chatbot';
 
 export interface ChatMessage {
@@ -18,11 +19,7 @@ export interface ChatMessage {
 
 export type LanguageCode = 'en' | 'hi' | 'kn' | 'es' | 'fr' | 'de' | 'bn' | 'ta' | 'te' | 'mr';
 
-export type FontSize = 'normal' | 'large' | 'xlarge';
-
 export interface AccessibilitySettings {
-  fontSize: FontSize;
-  highContrast: boolean;
   dyslexicFont: boolean;
   soundEnabled: boolean;
 }

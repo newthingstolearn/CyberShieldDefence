@@ -40,9 +40,9 @@ export const HomePage: React.FC<Props> = ({ onNavigate, language, onOpenSOS }) =
   const [selectedCaseStudy, setSelectedCaseStudy] = React.useState(CASE_STUDIES[0]);
 
   return (
-    <div className="space-y-16 py-6 sm:py-10 max-w-full overflow-hidden">
+    <div className="space-y-10 sm:space-y-16 py-4 sm:py-10 max-w-full overflow-hidden">
       {/* Hero Section */}
-      <section className="relative overflow-hidden rounded-[32px] bg-[var(--color-bg-white)] dark:bg-[#161224] p-6 sm:p-12 border border-[#8D65EC]/20 shadow-[0_18px_50px_-28px_rgba(94,23,235,0.38)]">
+      <section className="relative overflow-hidden rounded-2xl sm:rounded-[32px] bg-[var(--color-bg-white)] dark:bg-[#161224] p-4 sm:p-12 border border-[#8D65EC]/20 shadow-[0_18px_50px_-28px_rgba(94,23,235,0.38)]">
         <div className="absolute top-0 right-0 w-96 h-96 bg-[#F2EEFC] dark:bg-[#5E17EB]/15 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-96 h-96 bg-[#F2EEFC]/80 dark:bg-[#8D65EC]/10 rounded-full blur-3xl pointer-events-none" />
 
@@ -60,11 +60,11 @@ export const HomePage: React.FC<Props> = ({ onNavigate, language, onOpenSOS }) =
             {lh.heroSubtitle}
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 sm:gap-4 pt-4">
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-4 pt-4">
             {/* Primary Button: Start a lesson (#5E17EB) */}
             <button
               onClick={() => onNavigate('quiz')}
-              className="px-6 py-3.5 bg-[#5E17EB] hover:bg-[#4D0FD4] text-white font-extrabold rounded-xl flex items-center gap-2 transition-all hover:scale-105 shadow-lg shadow-[#5E17EB]/35 text-sm sm:text-base cursor-pointer border border-[#5E17EB]"
+              className="w-full sm:w-auto justify-center px-4 sm:px-6 py-3 bg-[#5E17EB] hover:bg-[#4D0FD4] text-white font-extrabold rounded-xl flex items-center gap-2 transition-all hover:scale-105 shadow-lg shadow-[#5E17EB]/35 text-sm sm:text-base cursor-pointer border border-[#5E17EB]"
             >
               <Zap className="w-4 h-4 text-amber-300" />
               <span>{language === 'kn' ? 'ಪಾಠ ಪ್ರಾರಂಭಿಸಿ' : 'Start a lesson'}</span>
@@ -73,7 +73,7 @@ export const HomePage: React.FC<Props> = ({ onNavigate, language, onOpenSOS }) =
             {/* Secondary Button Outline: See common threats (#8D65EC outline) */}
             <button
               onClick={() => onNavigate('scams')}
-              className="px-6 py-3.5 bg-transparent hover:bg-[#8D65EC]/15 text-[#8D65EC] hover:text-[#5E17EB] font-extrabold rounded-xl flex items-center gap-2 transition-all hover:scale-105 border-2 border-[#8D65EC] hover:border-[#5E17EB] text-sm sm:text-base cursor-pointer"
+              className="w-full sm:w-auto justify-center px-4 sm:px-6 py-3 bg-transparent hover:bg-[#8D65EC]/15 text-[#8D65EC] hover:text-[#5E17EB] font-extrabold rounded-xl flex items-center gap-2 transition-all hover:scale-105 border-2 border-[#8D65EC] hover:border-[#5E17EB] text-sm sm:text-base cursor-pointer"
             >
               <span>{language === 'kn' ? 'ಸಾಮಾನ್ಯ ಬೆದರಿಕೆಗಳನ್ನು ವೀಕ್ಷಿಸಿ' : 'See common threats'}</span>
               <ArrowRight className="w-4 h-4" />
@@ -82,7 +82,7 @@ export const HomePage: React.FC<Props> = ({ onNavigate, language, onOpenSOS }) =
             {/* Primary Button: Report an issue (#5E17EB) */}
             <button
               onClick={onOpenSOS}
-              className="px-6 py-3.5 bg-[#5E17EB] hover:bg-[#4D0FD4] text-white font-extrabold rounded-xl flex items-center gap-2 transition-all hover:scale-105 shadow-lg shadow-[#5E17EB]/35 text-sm sm:text-base cursor-pointer border border-[#8D65EC]/40"
+              className="w-full sm:w-auto justify-center px-4 sm:px-6 py-3 bg-[#5E17EB] hover:bg-[#4D0FD4] text-white font-extrabold rounded-xl flex items-center gap-2 transition-all hover:scale-105 shadow-lg shadow-[#5E17EB]/35 text-sm sm:text-base cursor-pointer border border-[#8D65EC]/40"
             >
               <PhoneCall className="w-4 h-4 text-white" />
               <span>{language === 'kn' ? 'ಸಮಸ್ಯೆ ವರದಿ ಮಾಡಿ' : 'Report an issue'}</span>
@@ -91,7 +91,7 @@ export const HomePage: React.FC<Props> = ({ onNavigate, language, onOpenSOS }) =
             {/* AI Advisor Button */}
             <button
               onClick={() => onNavigate('chatbot')}
-              className="px-6 py-3.5 bg-gradient-to-r from-[#5E17EB] to-[#8D65EC] hover:from-[#4D0FD4] hover:to-[#7B51E8] text-white font-extrabold rounded-xl flex items-center gap-2 transition-all hover:scale-105 shadow-lg shadow-[#5E17EB]/25 text-sm sm:text-base cursor-pointer border border-[#8D65EC]/40"
+              className="w-full sm:w-auto justify-center px-4 sm:px-6 py-3 bg-gradient-to-r from-[#5E17EB] to-[#8D65EC] hover:from-[#4D0FD4] hover:to-[#7B51E8] text-white font-extrabold rounded-xl flex items-center gap-2 transition-all hover:scale-105 shadow-lg shadow-[#5E17EB]/25 text-sm sm:text-base cursor-pointer border border-[#8D65EC]/40"
             >
               <Bot className="w-4 h-4 text-purple-200" />
               <span>{language === 'kn' ? 'ಎಐ ಸೈಬರ್ ಸಲಹೆಗಾರ' : 'AI Cyber Advisor'}</span>
